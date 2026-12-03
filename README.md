@@ -106,3 +106,33 @@ Other application sections were developed and integrated as part of the team's w
 ---
 
 *MyFinance — CS.312 Modern Development Project.*
+
+
+## Database setup (ADO.NET)
+
+1. Open SQL Server Management Studio or Visual Studio's SQL Server Object Explorer.
+2. Connect to your local SQL Server instance.
+3. Run `Database/CreateDatabase.sql`.
+4. Open `MyFinanceApp/Data/DbConfig.cs` and change `Server=(localdb)\MSSQLLocalDB` to your installed SQL Server instance if needed.
+5. Restore NuGet packages. The project uses `Microsoft.Data.SqlClient`.
+6. Run the application and register a user. Passwords are stored as PBKDF2 hashes, not plain text.
+
+### Included database layer
+- `FinanceRepository`: parameterized registration, authentication, transaction retrieval, insert, update, delete, and total queries.
+- `DataTable` + `SqlDataAdapter.Fill()` for disconnected transaction retrieval.
+- `SqlDataReader` for authentication.
+- `ExecuteScalar()` for totals and inserted user ID.
+- `ExecuteNonQuery()` for transaction CRUD.
+
+**Current integration boundary:** The authentication screens are connected to the database. The repository exposes transaction CRUD and reporting methods, but the existing Income, Expenses, Budget and Reports screens are still presentation interfaces and need their controls wired to these methods before the entire application meets every CS312 rubric item. Default accounts/categories and a real multi-command transaction workflow also need to be added in the next implementation pass.
+
+
+## Database-connected pages (updated)
+- Register and Login use the Users table and password hashing.
+- Income and Expenses now support add, list, search, edit, and delete against Transactions.
+- A default Cash account and starter Income/Expense categories are created per user when needed.
+- Budget supports create, list, spent calculation, and delete.
+- Dashboard totals are calculated from the selected month; recent transactions are loaded from SQL Server.
+- Reports calculate income/expense totals and expense category breakdown, with CSV export.
+
+Before running, open `MyFinanceApp/Data/DbConfig.cs` and verify the Server value matches your SQL Server instance. Run `Database/CreateDatabase.sql` in SSMS. The script also removes the unused Country column from older Users tables. Build and test on the same machine/database. This environment does not have the .NET SDK/Windows Forms runtime, so the updated project could not be compiled or executed here; if Visual Studio reports a build error, share the exact Error List.

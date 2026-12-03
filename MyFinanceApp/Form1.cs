@@ -157,7 +157,7 @@ public partial class Form1 : Form
         incomePage ??= new IncomeForm();
 
         contentHost.Controls.Clear();
-        contentHost.Controls.Add(incomePage.GetPageContent());
+        contentHost.Controls.Add(TransactionPageBuilder.Build("Income"));
     }
 
     private void ShowExpensesPage()
@@ -167,7 +167,7 @@ public partial class Form1 : Form
         expensesPage ??= new ExpensesForm();
 
         contentHost.Controls.Clear();
-        contentHost.Controls.Add(expensesPage.GetPageContent());
+        contentHost.Controls.Add(TransactionPageBuilder.Build("Expense"));
     }
 
     private void AddSummaryCard(

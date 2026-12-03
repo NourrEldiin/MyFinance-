@@ -1,3 +1,4 @@
+using MyFinance.Data;
 namespace MyFinance;
 
 public partial class Form1
@@ -33,6 +34,7 @@ public partial class Form1
 
         host.Controls.Add(main);
         BuildDashboardContent(main);
+        RefreshDashboardData();
     }
 
         private void BuildDashboardContent(RoundedPanel main)
@@ -57,6 +59,25 @@ public partial class Form1
             layout.Controls.Add(BuildDashboardRecentTransactions(), 0, 3);
         }
 
+
+    private void RefreshDashboardData()
+    {
+        if (Session.UserId <= 0 || dashboardMonthSelector == null || dashboardMonthSelector.SelectedItem == null) return;
+        try
+        {
+            var repo = new MyFinance.Data.FinanceRepository();
+            repo.EnsureDefaults(Session.UserId);
+            DateTime from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-dashboardMonthSelector.SelectedIndex);
+            DateTime to = from.AddMonths(1);
+            decimal income = repo.GetTotal(Session.UserId, "Income", from, to);
+            decimal expenses = repo.GetTotal(Session.UserId, "Expense", from, to);
+            dashboardIncomeValue.Text = income.ToString("C2");
+            dashboardExpensesValue.Text = expenses.ToString("C2");
+            dashboardBalanceValue.Text = (income-expenses).ToString("C2");
+        }
+        catch (Exception ex) { MessageBox.Show("Could not load dashboard data.\n\n" + ex.Message, "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
         private Control BuildDashboardHeader()
         {
             var header = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Color.White };
@@ -79,6 +100,7 @@ public partial class Form1
             for (int i = 0; i < 12; i++)
                 dashboardMonthSelector.Items.Add(DateTime.Today.AddMonths(-i).ToString("MMMM yyyy"));
             dashboardMonthSelector.SelectedIndex = 0;
+            dashboardMonthSelector.SelectedIndexChanged += (_, _) => RefreshDashboardData();
 
             header.Controls.AddRange(new Control[] { title, subtitle, dashboardMonthSelector });
             header.Resize += (s, e) => dashboardMonthSelector.Left = header.Width - dashboardMonthSelector.Width;
@@ -175,52 +197,45 @@ public partial class Form1
         private Control BuildDashboardRecentTransactions()
         {
             var card = NewDashboardCard(Padding.Empty);
-
             var title = MakeDashboardLabel("Recent Transactions", 9f, FontStyle.Bold, DashboardInk);
             title.Location = new Point(16, 14);
             card.Controls.Add(title);
-
-            // Table header
-            var strip = new TableLayoutPanel
+            var grid = new DataGridView
             {
                 Location = new Point(16, 44),
-                Height = 30,
-                ColumnCount = 5,
-                RowCount = 1,
-                BackColor = DashboardHeaderBg
+                Size = new Size(700, 150),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
+                RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect
             };
-            float[] widths = { 28, 20, 20, 16, 16 };
-            string[] heads = { "Description", "Category", "Date", "Type", "Amount" };
-            for (int i = 0; i < 5; i++)
+            grid.EnableHeadersVisualStyles = false;
+            grid.ColumnHeadersDefaultCellStyle.BackColor = DashboardHeaderBg;
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = DashboardMuted;
+            grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8, FontStyle.Bold);
+            grid.RowTemplate.Height = 28;
+            card.Controls.Add(grid);
+            try
             {
-                strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, widths[i]));
-                strip.Controls.Add(new Label
+                var recent = new MyFinance.Data.FinanceRepository().GetTransactions(Session.UserId);
+                if (recent.Rows.Count > 5)
                 {
-                    Text = heads[i],
-                    Dock = DockStyle.Fill,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Padding = new Padding(10, 0, 0, 0),
-                    Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
-                    ForeColor = DashboardMuted
-                }, i, 0);
+                    var view = recent.DefaultView;
+                    view.RowFilter = "";
+                    var top = recent.Clone();
+                    for (int i = 0; i < Math.Min(5, recent.Rows.Count); i++) top.ImportRow(recent.Rows[i]);
+                    grid.DataSource = top;
+                }
+                else grid.DataSource = recent;
+                if (grid.Columns.Contains("TransactionID")) grid.Columns["TransactionID"].Visible = false;
             }
-            strip.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            var rule = new Panel { Location = new Point(16, 74), Height = 1, BackColor = DashboardBorder };
-
-            card.Controls.Add(strip);
-            card.Controls.Add(rule);
-
-            void LayoutTable()
+            catch (Exception ex)
             {
-                strip.Width = Math.Max(0, card.Width - 32);
-                rule.Width = strip.Width;
+                grid.Visible = false;
+                var error = MakeDashboardLabel("Could not load transactions: " + ex.Message, 8f, FontStyle.Regular, Color.Firebrick);
+                error.Location = new Point(18, 55); card.Controls.Add(error);
             }
-            card.Resize += (s, e) => LayoutTable();
-            LayoutTable();
-
-            BuildDashboardEmptyState(card, "No transactions yet",
-                "Your recent activity will appear here.", 36, 76);
             return card;
         }
 

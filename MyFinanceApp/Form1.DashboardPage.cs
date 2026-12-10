@@ -60,22 +60,59 @@ public partial class Form1
         }
 
 
-    private void RefreshDashboardData()
+    // Cancels a previous refresh when the user quickly switches month or leaves the page.
+    private CancellationTokenSource? dashboardCts;
+
+    /// <summary>Loads the totals on a worker thread so the window never freezes while SQL Server answers.</summary>
+    private async void RefreshDashboardData()
     {
         if (Session.UserId <= 0 || dashboardMonthSelector == null || dashboardMonthSelector.SelectedItem == null) return;
+
+        dashboardCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        dashboardCts = cts;
+        var incomeLabel = dashboardIncomeValue;
+        var expensesLabel = dashboardExpensesValue;
+        var balanceLabel = dashboardBalanceValue;
+
+        DateTime from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-dashboardMonthSelector.SelectedIndex);
+        DateTime to = from.AddMonths(1);
+        int userId = Session.UserId;
+
+        incomeLabel.Text = expensesLabel.Text = balanceLabel.Text = "Loading...";
+
         try
         {
-            var repo = new MyFinance.Data.FinanceRepository();
-            repo.EnsureDefaults(Session.UserId);
-            DateTime from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-dashboardMonthSelector.SelectedIndex);
-            DateTime to = from.AddMonths(1);
-            decimal income = repo.GetTotal(Session.UserId, "Income", from, to);
-            decimal expenses = repo.GetTotal(Session.UserId, "Expense", from, to);
-            dashboardIncomeValue.Text = income.ToString("C2");
-            dashboardExpensesValue.Text = expenses.ToString("C2");
-            dashboardBalanceValue.Text = (income-expenses).ToString("C2");
+            var (income, expenses) = await Task.Run(() =>
+            {
+                var repo = new MyFinance.Data.FinanceRepository();
+                repo.EnsureDefaults(userId);
+                cts.Token.ThrowIfCancellationRequested();
+                decimal i = repo.GetTotal(userId, "Income", from, to);
+                decimal e = repo.GetTotal(userId, "Expense", from, to);
+                return (i, e);
+            }, cts.Token);
+
+            if (incomeLabel.IsDisposed) return;
+            incomeLabel.Text = income.ToString("C2");
+            expensesLabel.Text = expenses.ToString("C2");
+            balanceLabel.Text = (income - expenses).ToString("C2");
         }
-        catch (Exception ex) { MessageBox.Show("Could not load dashboard data.\n\n" + ex.Message, "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (OperationCanceledException)
+        {
+            // a newer refresh replaced this one, or the page was closed
+        }
+        catch (Exception ex)
+        {
+            if (incomeLabel.IsDisposed) return;
+            incomeLabel.Text = expensesLabel.Text = balanceLabel.Text = "-";
+            MessageBox.Show("Could not load dashboard data.\n\n" + ex.Message, "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            if (ReferenceEquals(dashboardCts, cts)) dashboardCts = null;
+            cts.Dispose();
+        }
     }
 
         private Control BuildDashboardHeader()

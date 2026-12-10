@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using MyFinance.Services;
+using MyFinance.Ui;
+
 namespace MyFinance;
 
 public partial class Form1 : Form
@@ -17,6 +21,8 @@ public partial class Form1 : Form
     private Button incomeButton = null!;
     private Button expensesButton = null!;
     private Button budgetButton = null!;
+    private Button networkButton = null!;
+    private bool closingHandled;
 
     public Form1()
     {
@@ -71,18 +77,21 @@ public partial class Form1 : Form
         expensesButton = CreateNavigationButton("Expenses", 244);
         budgetButton = CreateNavigationButton("Budget", 296);
         reportsButton = CreateNavigationButton("Reports", 348);
+        networkButton = CreateNavigationButton("Network", 400);
 
         dashboardButton.Click += (_, _) => ShowDashboardPage();
         incomeButton.Click += (_, _) => ShowIncomePage();
         expensesButton.Click += (_, _) => ShowExpensesPage();
         budgetButton.Click += (_, _) => ShowBudgetPage();
         reportsButton.Click += (_, _) => ShowReportsPage();
+        networkButton.Click += (_, _) => ShowNetworkPage();
 
         sidebar.Controls.Add(dashboardButton);
         sidebar.Controls.Add(incomeButton);
         sidebar.Controls.Add(expensesButton);
         sidebar.Controls.Add(budgetButton);
         sidebar.Controls.Add(reportsButton);
+        sidebar.Controls.Add(networkButton);
 
         contentHost.Dock = DockStyle.Fill;
         contentHost.BackColor = background;
@@ -119,7 +128,8 @@ public partial class Form1 : Form
             incomeButton,
             expensesButton,
             budgetButton,
-            reportsButton
+            reportsButton,
+            networkButton
         })
         {
             button.BackColor = navy;
@@ -135,18 +145,21 @@ public partial class Form1 : Form
     private void ShowDashboardPage()
     {
         SetActiveButton(dashboardButton);
+        ClearHost();
         BuildDashboardPage(contentHost);
     }
 
     private void ShowReportsPage()
     {
         SetActiveButton(reportsButton);
+        ClearHost();
         BuildReportsPage(contentHost);
     }
 
     private void ShowBudgetPage()
     {
         SetActiveButton(budgetButton);
+        ClearHost();
         BuildBudgetPage(contentHost);
     }
 
@@ -156,7 +169,7 @@ public partial class Form1 : Form
 
         incomePage ??= new IncomeForm();
 
-        contentHost.Controls.Clear();
+        ClearHost();
         contentHost.Controls.Add(TransactionPageBuilder.Build("Income"));
     }
 
@@ -166,8 +179,53 @@ public partial class Form1 : Form
 
         expensesPage ??= new ExpensesForm();
 
-        contentHost.Controls.Clear();
+        ClearHost();
         contentHost.Controls.Add(TransactionPageBuilder.Build("Expense"));
+    }
+
+    private void ShowNetworkPage()
+    {
+        SetActiveButton(networkButton);
+        ClearHost();
+        BuildNetworkPage(contentHost);
+    }
+
+    /// <summary>Removes and disposes the current page, and stops its background work.</summary>
+    private void ClearHost()
+    {
+        CancelReportOperation();
+        dashboardCts?.Cancel();
+
+        foreach (Control page in contentHost.Controls.Cast<Control>().ToList())
+        {
+            contentHost.Controls.Remove(page);
+            page.Dispose();
+        }
+    }
+
+    protected override async void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        CancelReportOperation();
+        dashboardCts?.Cancel();
+
+        if (closingHandled || !NetworkHub.IsConnected) return;
+
+        // Close the TCP connection gracefully before the window goes away (no blocking wait on the UI thread).
+        e.Cancel = true;
+        closingHandled = true;
+        try
+        {
+            await NetworkHub.DisconnectAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Disconnect while closing failed: " + ex.Message);
+        }
+        finally
+        {
+            Close();
+        }
     }
 
     private void AddSummaryCard(

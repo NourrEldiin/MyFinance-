@@ -229,6 +229,155 @@ public sealed class FinanceRepository
         using var da=new SqlDataAdapter(cmd);var dt=new DataTable();da.Fill(dt);return dt;
     }
 
+    // ------------------------------------------------------------------
+    // Multi-command database transactions (SqlTransaction) used by the
+    // background import and by the TCP server.
+    // ------------------------------------------------------------------
+
+    public DateTime? GetFirstTransactionDate(int userId)
+    {
+        using SqlConnection con = DbConfig.CreateConnection();
+        using SqlCommand cmd = new("SELECT MIN(TransactionDate) FROM dbo.Transactions WHERE UserID=@U", con);
+        cmd.Parameters.Add("@U", SqlDbType.Int).Value = userId;
+        con.Open();
+        object? value = cmd.ExecuteScalar();
+        return value is DateTime d ? d : null;
+    }
+
+    /// <summary>
+    /// Adds one transaction by category name. Category creation and the insert happen in
+    /// ONE SqlTransaction: either both are saved or none.
+    /// </summary>
+    public int AddTransactionQuick(int userId, string type, decimal amount, string categoryName,
+        string? description, DateTime date)
+    {
+        EnsureDefaults(userId);
+        using SqlConnection con = DbConfig.CreateConnection();
+        con.Open();
+        using SqlTransaction tx = con.BeginTransaction();
+        try
+        {
+            int accountId = GetDefaultAccountId(con, tx, userId);
+            int categoryId = GetOrCreateCategory(con, tx, userId, type, categoryName, null);
+            int id = InsertTransaction(con, tx, userId, accountId, categoryId, type, amount, date, description);
+            tx.Commit();
+            return id;
+        }
+        catch
+        {
+            tx.Rollback();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Imports many rows inside a single SqlTransaction. If the user cancels or any row fails,
+    /// everything is rolled back, so the database never contains a half-finished import.
+    /// Runs synchronously: call it from Task.Run.
+    /// </summary>
+    public int ImportTransactions(int userId, IReadOnlyList<ImportRow> rows,
+        IProgress<int>? progress, CancellationToken ct)
+    {
+        EnsureDefaults(userId);
+        using SqlConnection con = DbConfig.CreateConnection();
+        con.Open();
+        using SqlTransaction tx = con.BeginTransaction();
+        try
+        {
+            int accountId = GetDefaultAccountId(con, tx, userId);
+            var categoryCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int count = 0;
+            foreach (ImportRow row in rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                int categoryId = GetOrCreateCategory(con, tx, userId, row.Type, row.Category, categoryCache);
+                InsertTransaction(con, tx, userId, accountId, categoryId, row.Type, row.Amount, row.Date, row.Description);
+                count++;
+                progress?.Report(count);
+            }
+            tx.Commit();
+            return count;
+        }
+        catch
+        {
+            tx.Rollback();
+            throw;
+        }
+    }
+
+    /// <summary>Budgets that are active today and already exceeded.</summary>
+    public DataTable GetExceededBudgets(int userId)
+    {
+        DataTable all = GetBudgets(userId);
+        DataTable result = all.Clone();
+        foreach (DataRow row in all.Rows)
+        {
+            DateTime start = Convert.ToDateTime(row["StartDate"]);
+            DateTime end = Convert.ToDateTime(row["EndDate"]);
+            if (DateTime.Today >= start && DateTime.Today <= end &&
+                Convert.ToDecimal(row["Spent"]) > Convert.ToDecimal(row["BudgetAmount"]))
+                result.ImportRow(row);
+        }
+        return result;
+    }
+
+    private static int GetDefaultAccountId(SqlConnection con, SqlTransaction tx, int userId)
+    {
+        using SqlCommand cmd = new(
+            "SELECT TOP 1 AccountID FROM dbo.Accounts WHERE UserID=@U ORDER BY AccountID", con, tx);
+        cmd.Parameters.Add("@U", SqlDbType.Int).Value = userId;
+        object? value = cmd.ExecuteScalar();
+        if (value == null) throw new InvalidOperationException("The user has no account.");
+        return Convert.ToInt32(value);
+    }
+
+    private static int GetOrCreateCategory(SqlConnection con, SqlTransaction tx, int userId,
+        string type, string name, Dictionary<string, int>? cache)
+    {
+        string key = type + "|" + name;
+        if (cache != null && cache.TryGetValue(key, out int cached)) return cached;
+
+        using SqlCommand find = new(
+            "SELECT CategoryID FROM dbo.Categories WHERE UserID=@U AND CategoryType=@T AND CategoryName=@N",
+            con, tx);
+        find.Parameters.Add("@U", SqlDbType.Int).Value = userId;
+        find.Parameters.Add("@T", SqlDbType.NVarChar, 10).Value = type;
+        find.Parameters.Add("@N", SqlDbType.NVarChar, 80).Value = name;
+        object? existing = find.ExecuteScalar();
+
+        int id;
+        if (existing != null)
+        {
+            id = Convert.ToInt32(existing);
+        }
+        else
+        {
+            using SqlCommand create = new(
+                "INSERT INTO dbo.Categories(UserID,CategoryName,CategoryType) OUTPUT INSERTED.CategoryID VALUES(@U,@N,@T)",
+                con, tx);
+            create.Parameters.Add("@U", SqlDbType.Int).Value = userId;
+            create.Parameters.Add("@N", SqlDbType.NVarChar, 80).Value = name;
+            create.Parameters.Add("@T", SqlDbType.NVarChar, 10).Value = type;
+            id = Convert.ToInt32(create.ExecuteScalar());
+        }
+
+        if (cache != null) cache[key] = id;
+        return id;
+    }
+
+    private static int InsertTransaction(SqlConnection con, SqlTransaction tx, int userId, int accountId,
+        int categoryId, string type, decimal amount, DateTime date, string? description)
+    {
+        using SqlCommand cmd = new("""
+            INSERT INTO dbo.Transactions
+                (UserID, AccountID, CategoryID, Type, Amount, TransactionDate, Description)
+            OUTPUT INSERTED.TransactionID
+            VALUES (@UserID, @AccountID, @CategoryID, @Type, @Amount, @Date, @Description);
+            """, con, tx);
+        AddTransactionParameters(cmd, userId, accountId, categoryId, type, amount, date, description);
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
     private static void AddTransactionParameters(SqlCommand cmd, int userId, int accountId,
         int categoryId, string type, decimal amount, DateTime date, string? description)
     {
@@ -244,3 +393,6 @@ public sealed class FinanceRepository
             string.IsNullOrWhiteSpace(description) ? DBNull.Value : description.Trim();
     }
 }
+
+/// <summary>One validated row of a CSV import.</summary>
+public sealed record ImportRow(DateTime Date, string Type, string Category, decimal Amount, string? Description);

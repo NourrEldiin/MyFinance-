@@ -12,4 +12,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.3" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyFinance.Network\MyFinance.Network.csproj" />
+    <Compile Include="..\Shared\UiThread.cs" Link="Services\UiThread.cs" />
+  </ItemGroup>
+
 </Project>

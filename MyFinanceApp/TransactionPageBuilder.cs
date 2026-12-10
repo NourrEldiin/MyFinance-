@@ -1,5 +1,6 @@
 using System.Data;
 using MyFinance.Data;
+using MyFinance.Services;
 
 namespace MyFinance;
 
@@ -48,7 +49,7 @@ internal static class TransactionPageBuilder
         form.Controls.AddRange(new Control[]{MakeLabel("Amount",28),amount,MakeLabel("Category",81),category,MakeLabel("Account",134),account,MakeLabel("Date",187),date,MakeLabel("Description",240),description});
         if(transactionId.HasValue && row!=null){ amount.Value=Convert.ToDecimal(row.Cells["Amount"].Value); date.Value=Convert.ToDateTime(row.Cells["TransactionDate"].Value); description.Text=Convert.ToString(row.Cells["Description"].Value)??""; SelectByText(category,Convert.ToString(row.Cells["CategoryName"].Value)); SelectByText(account,Convert.ToString(row.Cells["AccountName"].Value)); }
         var save=new Button{Text="Save",Location=new Point(180,300),Size=new Size(100,38),BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat}; var cancel=new Button{Text="Cancel",Location=new Point(290,300),Size=new Size(100,38),DialogResult=DialogResult.Cancel};
-        save.Click+=(_,_)=>{try{if(category.SelectedValue==null||account.SelectedValue==null)throw new InvalidOperationException("Please select a category and account."); if(transactionId.HasValue)Repo.UpdateTransaction(transactionId.Value,userId,Convert.ToInt32(account.SelectedValue),Convert.ToInt32(category.SelectedValue),type,amount.Value,date.Value,description.Text);else Repo.AddTransaction(userId,Convert.ToInt32(account.SelectedValue),Convert.ToInt32(category.SelectedValue),type,amount.Value,date.Value,description.Text);form.DialogResult=DialogResult.OK;form.Close();}catch(Exception ex){MessageBox.Show("Could not save transaction.\n\n"+ex.Message,"Save error",MessageBoxButtons.OK,MessageBoxIcon.Error);}};
+        save.Click+=(_,_)=>{try{if(category.SelectedValue==null||account.SelectedValue==null)throw new InvalidOperationException("Please select a category and account."); if(transactionId.HasValue)Repo.UpdateTransaction(transactionId.Value,userId,Convert.ToInt32(account.SelectedValue),Convert.ToInt32(category.SelectedValue),type,amount.Value,date.Value,description.Text);else Repo.AddTransaction(userId,Convert.ToInt32(account.SelectedValue),Convert.ToInt32(category.SelectedValue),type,amount.Value,date.Value,description.Text);NetworkHub.NotifyTransaction(type,amount.Value,category.GetItemText(category.SelectedItem),description.Text);form.DialogResult=DialogResult.OK;form.Close();}catch(Exception ex){MessageBox.Show("Could not save transaction.\n\n"+ex.Message,"Save error",MessageBoxButtons.OK,MessageBoxIcon.Error);}};
         form.Controls.AddRange(new Control[]{save,cancel}); form.AcceptButton=save;form.CancelButton=cancel;return form.ShowDialog()==DialogResult.OK;
     }
     private static void SelectByText(ComboBox combo,string? text){for(int i=0;i<combo.Items.Count;i++){if(combo.GetItemText(combo.Items[i])==text){combo.SelectedIndex=i;return;}}}

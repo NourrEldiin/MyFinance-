@@ -1,3 +1,6 @@
 <Solution>
+  <Project Path="MyFinance.Network/MyFinance.Network.csproj" />
   <Project Path="MyFinanceApp/MyFinance.csproj" />
+  <Project Path="MyFinance.Server/MyFinance.Server.csproj" />
+  <Project Path="MyFinance.Client/MyFinance.Client.csproj" />
 </Solution>

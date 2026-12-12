@@ -106,7 +106,7 @@ The Income and Expenses pages use searchable, data-bound `DataGridView` transact
 
 ### Budget planning
 
-Users can create and delete budgets for a category and date range. The application calculates the amount spent from the user's transactions and displays spending progress against the budget. The network server can also check exceeded budgets and send alerts.
+Users can create and delete budgets for a category and date range. The budget table displays the planned amount, date range, and amount spent, calculated from the user's expense transactions. The network server can also check active exceeded budgets and send alerts.
 
 ### Financial reports
 
@@ -155,8 +155,8 @@ MyFinance.slnx
 │   │   ├── ReportService      Background report and CSV operations
 │   │   └── NetworkHub         Main application's server connection
 │   └── Controls/
-│       ├── MonthlyChartPanel  GDI+ financial chart
-│       └── RoundedPanel       Custom panel control
+│       └── MonthlyChartPanel  GDI+ financial chart
+├── MyFinanceApp/RoundedPanel.cs  Custom rounded panel control
 ├── MyFinance.Network/         Shared TCP engine; no GUI code
 │   ├── NetMessage
 │   ├── MessageFraming
@@ -182,7 +182,7 @@ The GUI includes:
 - Registration and login forms.
 - Dashboard labels and month selection.
 - Searchable `DataGridView` transaction lists and add/edit dialogs.
-- Budget forms and spending progress indicators.
+- Budget creation and deletion controls, with a table showing the budget period, planned amount, and calculated spending.
 - Report controls, a `ProgressBar`, status text, and a Cancel action for background work.
 - The custom `MonthlyChartPanel`, which uses GDI+ to draw the income-versus-expenses bar chart.
 - The custom `RoundedPanel` control.

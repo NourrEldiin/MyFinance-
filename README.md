@@ -1,24 +1,10 @@
 # MyFinance — Personal Finance Management System
 
-**Course:** CS 312 — Modern Development Tools  
-**Project type:** C# Windows Forms, SQL Server (ADO.NET), multithreaded TCP client/server  
-**Framework:** .NET 10 · Visual Studio solution `MyFinance.slnx`
+**Course:** CS 312 — Modern Development Tools\
+&#x20;**Project type:** C# Windows Forms, SQL Server (ADO.NET), multithreaded TCP client/server\
+&#x20;**Framework:** .NET 10 · Visual Studio solution `MyFinance.slnx`
 
 MyFinance is a desktop application for tracking income, expenses and budgets, with reports and charts. This version adds **multithreading / asynchronous programming** (background reports, CSV import/export) and a **TCP client/server module** that sends transaction updates and budget alerts between the application, a server and other clients.
-
-## Contents
-
-- [Features and solution layout](#solution-layout)
-- [Requirements](#requirements)
-- [Database setup](#database-setup)
-- [Build and run](#build-and-run)
-- [Starting the server](#starting-the-server)
-- [Connecting a client](#connecting-a-client)
-- [Multithreading and asynchronous programming](#multithreading-and-asynchronous-programming-part-i)
-- [Network application](#network-application-part-ii)
-- [Screenshots](#screenshots)
-- [Security notes and known limitations](#security-notes-and-known-limitations)
-- [Testing checklist](#testing-checklist)
 
 ## Solution layout
 
@@ -45,11 +31,8 @@ MyFinance.slnx
 
 1. Open SQL Server Management Studio (or Visual Studio SQL Server Object Explorer) and connect to your instance.
 2. Run `Database/CreateDatabase.sql` (creates `PersonalFinanceDB` and all tables).
-3. Configure the database connection in `MyFinanceApp/Data/DbConfig.cs`, or set the `MYFINANCE_CONNECTION` environment variable to a complete SQL Server connection string. The main application and the server use this configuration. Keep credentials out of source control.
-4. **Optional:** run `Database/InsertSampleData.sql` if you want the sample records supplied with the project. Review the script first and use it with a fresh/demo database; do not run it against data you need to preserve.
-5. Run the main application and **Register** a user. Passwords are stored as PBKDF2 hashes. The application creates the user's default account and categories automatically.
-
-`Database/SampleImport.csv` serves a different purpose: it is an example file to import through the Reports interface. It is not a database-creation script.
+3. Set your server name in `MyFinanceApp/Data/DbConfig.cs` (`Server=...`), **or** set the environment variable `MYFINANCE_CONNECTION` to a full connection string. The main application and the server both use this setting.
+4. Run the main application and **Register** a user (passwords are stored as PBKDF2 hashes). Default account and categories are created automatically.
 
 ## Build and run
 
@@ -85,13 +68,7 @@ MyFinance.slnx
 
 Every saved Income/Expense in the main application is sent to the server automatically while the application is connected. When an expense pushes a budget over its limit, the server sends a **budget alert** to that user's sessions.
 
-## Security notes and known limitations
-
-This is an academic project, not a production-ready financial system. The current networking implementation has important security limitations:
-
-- **No TLS:** TCP messages are not encrypted. The `LOGIN` command sends the password over the network without transport encryption. Do not use real credentials or expose the server to an untrusted network.
-- **`HELLO` identity is trusted:** The main application's `HELLO` message includes a user ID, and the server currently associates that ID with the connection without independently verifying the user's identity at that step. A client that can reach the server may be able to claim another user's ID. Account-scoped actions and notifications therefore need stronger server-side authentication and authorization before this design is suitable for real users.
-- **Production hardening is required:** Use TLS, authenticate every client through a server-verified mechanism, issue and validate secure session tokens, and enforce authorization for every user-scoped command. Avoid storing or transmitting real financial credentials while these limitations remain.
+> Note: this is a course project — the TCP connection is not encrypted (no TLS), so the LOGIN password travels as plain text on the network. Use it on a trusted network only.
 
 ## Multithreading and asynchronous programming (Part I)
 
@@ -121,26 +98,6 @@ This is an academic project, not a production-ready financial system. The curren
 - **Exception handling** — `SocketException` (server not running, wrong address/port, port already in use), `IOException`, `OperationCanceledException`, timeout (6 s); GUI and connection state are restored after every failure.
 - **Graceful shutdown** — closing a window disconnects the client / stops the server (listener stopped, receive loops cancelled, sockets closed).
 
-## Screenshots
-
-Screenshots make the repository easier to understand at a glance. Add captured application images under `docs/screenshots/` and keep filenames descriptive. Suggested captures:
-
-- `dashboard.png` — main dashboard and monthly financial summary.
-- `budget-planning.png` — budget creation and spending progress.
-- `financial-reports.png` — report chart, monthly table, and export/import controls.
-- `server.png` — server status, connected clients, and activity log.
-- `client.png` — standalone client connection and message/transaction controls.
-
-After adding the images, enable the relevant Markdown embeds below. The references are intentionally commented out until the screenshot files are committed, so the README does not display broken images.
-
-<!--
-![MyFinance dashboard](docs/screenshots/dashboard.png)
-![Budget planning](docs/screenshots/budget-planning.png)
-![Financial reports](docs/screenshots/financial-reports.png)
-![TCP server](docs/screenshots/server.png)
-![Standalone TCP client](docs/screenshots/client.png)
--->
-
 ## Testing checklist
 
 1. Start the server, connect two clients (e.g. two `MyFinance.Client` windows, or one client + the main app) — the server lists both.
@@ -150,6 +107,10 @@ After adding the images, enable the relevant Markdown embeds below. The referenc
 5. Disconnect one client — the other keeps working. Stop the server while clients are connected — they show *Disconnected*. Start it again and reconnect.
 6. Try a wrong port / address, a busy port (start two servers on 5000), empty fields — messages appear, nothing crashes.
 7. Reports: generate, cancel, generate again, export, import `SampleImport.csv`.
+
+## Team contribution
+
+Budget Planning and Financial Reports user interfaces were the individual contribution of this team member; the multithreading and network modules were integrated into the shared project.
 
 ---
 
